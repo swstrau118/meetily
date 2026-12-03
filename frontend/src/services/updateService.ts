@@ -9,6 +9,15 @@ import { check, Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { getVersion } from '@tauri-apps/api/app';
 
+/**
+ * In-app updates are off in RVT Jotbox. The updater feed belongs to upstream
+ * Meetily (tauri.conf.json `plugins.updater.endpoints` is empty on purpose):
+ * installing an upstream release would replace this fork with stock Meetily.
+ * Get upstream changes with `git pull upstream main` and rebuild instead.
+ * Re-enable only with a release feed and signing key this fork owns.
+ */
+export const UPDATES_ENABLED = false;
+
 export interface UpdateInfo {
   available: boolean;
   currentVersion: string;
@@ -39,6 +48,10 @@ export class UpdateService {
    * @returns Promise with update information
    */
   async checkForUpdates(force = false): Promise<UpdateInfo> {
+    if (!UPDATES_ENABLED) {
+      return { available: false, currentVersion: await getVersion() };
+    }
+
     // Prevent concurrent update checks
     if (this.updateCheckInProgress) {
       throw new Error('Update check already in progress');

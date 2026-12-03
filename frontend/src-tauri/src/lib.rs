@@ -64,6 +64,10 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::RwLock;
 
+/// Log file base name. Pinned so the file (and its rotation) does not follow
+/// productName, which would orphan existing meetily*.log files after a rename.
+const LOG_FILE_NAME: &str = "meetily";
+
 type SplitLogger = (log::LevelFilter, Box<dyn log::Log>);
 
 enum StartupLogDestination {
@@ -154,7 +158,7 @@ fn split_startup_logger<R: Runtime>(
                         tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
                         tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
                             path,
-                            file_name: None,
+                            file_name: Some(LOG_FILE_NAME.to_string()),
                         }),
                     ]
                 }
@@ -163,7 +167,7 @@ fn split_startup_logger<R: Runtime>(
                     vec![tauri_plugin_log::Target::new(
                         tauri_plugin_log::TargetKind::Folder {
                             path,
-                            file_name: None,
+                            file_name: Some(LOG_FILE_NAME.to_string()),
                         },
                     )]
                 }
