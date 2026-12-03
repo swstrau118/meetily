@@ -295,6 +295,13 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     };
   }, []);
 
+  // Latest selected model for the download-progress listener below, so it can
+  // subscribe once instead of re-subscribing every time the selection changes.
+  const selectedSummaryModelRef = useRef(selectedSummaryModel);
+  useEffect(() => {
+    selectedSummaryModelRef.current = selectedSummaryModel;
+  }, [selectedSummaryModel]);
+
   // Listen to summary model (Built-in AI) download progress
   useEffect(() => {
     const unlisten = listen<{
@@ -308,7 +315,8 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       'builtin-ai-download-progress',
       (event) => {
         const { model, progress, downloaded_mb, total_mb, speed_mbps, status } = event.payload;
-        if (selectedSummaryModel && model === selectedSummaryModel) {
+        const currentModel = selectedSummaryModelRef.current;
+        if (currentModel && model === currentModel) {
           setSummaryModelProgress(progress);
           setSummaryModelProgressInfo({
             percent: progress,
@@ -326,7 +334,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
     return () => {
       unlisten.then(fn => fn());
     };
-  }, [selectedSummaryModel]);
+  }, []);
 
   const checkDatabaseStatus = async () => {
     try {

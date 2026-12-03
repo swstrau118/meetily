@@ -1,8 +1,13 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useRecordingStop } from '@/hooks/useRecordingStop';
+
+// No-op setters: the global RecordingStateContext already handles state updates.
+// Module-level so their identity is stable across renders.
+const noopSetIsRecording = (_value: boolean) => { };
+const noopSetIsRecordingDisabled = (_value: boolean) => { };
 
 /**
  * RecordingPostProcessingProvider
@@ -18,44 +23,50 @@ import { useRecordingStop } from '@/hooks/useRecordingStop';
  * regardless of which page the user is currently on.
  */
 export function RecordingPostProcessingProvider({ children }: { children: React.ReactNode }) {
-  // No-op functions since the global RecordingStateContext already handles state updates
-  // These are only needed for the hook's local component state management
-  const setIsRecording = () => { };
-  const setIsRecordingDisabled = () => { };
-
   const {
     handleRecordingStop,
-  } = useRecordingStop(setIsRecording, setIsRecordingDisabled);
+  } = useRecordingStop(noopSetIsRecording, noopSetIsRecordingDisabled);
 
+  // Always call the latest handler without re-subscribing on every render.
+  const handleRecordingStopRef = useRef(handleRecordingStop);
   useEffect(() => {
+    handleRecordingStopRef.current = handleRecordingStop;
+  }, [handleRecordingStop]);
+
+  // Register the listener exactly once for the provider's lifetime.
+  useEffect(() => {
+    let cancelled = false;
     let unlistenFn: (() => void) | undefined;
 
-    const setupListener = async () => {
-      try {
-        // Listen for recording-stop-complete event from Rust
-        unlistenFn = await listen<boolean>('recording-stop-complete', (event) => {
-          console.log('[RecordingPostProcessing] Received recording-stop-complete event:', event.payload);
+    listen<boolean>('recording-stop-complete', (event) => {
+      console.log('[RecordingPostProcessing] Received recording-stop-complete event:', event.payload);
 
-          // Call the post-processing handler
-          // event.payload is the callApi boolean (true for normal stops)
-          handleRecordingStop(event.payload);
-        });
-
+      // Call the post-processing handler
+      // event.payload is the callApi boolean (true for normal stops)
+      handleRecordingStopRef.current(event.payload);
+    })
+      .then((fn) => {
+        if (cancelled) {
+          // Unmounted before registration finished: remove it so no stray listener survives.
+          fn();
+          return;
+        }
+        unlistenFn = fn;
         console.log('[RecordingPostProcessing] Event listener set up successfully');
-      } catch (error) {
+      })
+      .catch((error) => {
         console.error('[RecordingPostProcessing] Failed to set up event listener:', error);
-      }
-    };
-
-    setupListener();
+      });
 
     return () => {
+      cancelled = true;
       if (unlistenFn) {
         console.log('[RecordingPostProcessing] Cleaning up event listener');
         unlistenFn();
+        unlistenFn = undefined;
       }
     };
-  }, [handleRecordingStop]);
+  }, []);
 
   return <>{children}</>;
 }
